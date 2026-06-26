@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>牛顿环薄膜干涉 — 实验可视化</title>
+  <style>
+    :root {
+      --bg: #0b0d17;
+      --surface: #151828;
+      --border: #252840;
+      --text: #d0d3e0;
+      --text-dim: #8890b0;
+      --accent: #5b9cf5;
+      --accent-glow: #3b7ce5;
+      --danger: #e0556a;
+      --slider-track: #1e2240;
+      --glass: rgba(22, 26, 46, 0.85);
+      --radius: 12px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .app {
+      display: flex;
+      height: 100vh;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 320px;
+      min-width: 320px;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 28px 24px;
+      gap: 32px;
+      z-index: 10;
+      box-shadow: 2px 0 30px rgba(0,0,0,.4);
+      overflow-y: auto;
+    }
+
+    .sidebar-header h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: .02em;
+      background: linear-gradient(135deg, #c0d8ff 0%, #5b9cf5 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .sidebar-header .subtitle {
+      font-size: .75rem;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .control-group { display: flex; flex-direction: column; gap: 8px; }
+    .control-group label {
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: .82rem; font-weight: 600; color: var(--text-dim);
+      letter-spacing: .03em; text-transform: uppercase;
+    }
+    .control-group label .val {
+      font-size: .85rem; font-weight: 700; color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Color dot for wavelength */
+    .color-dot {
+      display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+      vertical-align: middle; margin-right: 6px;
+      box-shadow: 0 0 10px currentColor; transition: background .08s;
+    }
+
+    /* Custom range slider */
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 6px; border-radius: 3px;
+      background: var(--slider-track); outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #fff; border: 2px solid var(--accent);
+      cursor: grab; box-shadow: 0 0 14px rgba(91,156,245,.4);
+      transition: box-shadow .15s;
+    }
+    input[type="range"]::-webkit-slider-thumb:active {
+      cursor: grabbing; box-shadow: 0 0 24px rgba(91,156,245,.7);
+    }
+
+    /* Number input */
+    .number-row {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .number-row input[type="number"] {
+      width: 90px; padding: 6px 10px;
+      background: var(--slider-track); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); font-size: .85rem;
+      text-align: center; font-family: inherit;
+    }
+    .number-row input[type="number"]:focus { outline: none; border-color: var(--accent); }
+    .number-row .unit { font-size: .78rem; color: var(--text-dim); }
+
+    .divider {
+      border: none; border-top: 1px solid var(--border); margin: 4px 0;
+    }
+
+    .info-card {
+      background: var(--slider-track); border-radius: 8px; padding: 14px 16px;
+      font-size: .8rem; line-height: 1.7;
+    }
+    .info-card .row { display: flex; justify-content: space-between; }
+    .info-card .row .hl { color: var(--accent); font-weight: 600; }
+
+    .hint {
+      font-size: .72rem; color: var(--text-dim); text-align: center;
+      margin-top: auto; padding-top: 12px;
+    }
+
+    /* ── Main content ── */
+    .main-content {
+      flex: 1; display: flex; flex-direction: column; gap: 0;
+      padding: 16px 20px 16px 16px; overflow: hidden;
+    }
+
+    .view-panel {
+      flex: 1; display: flex; flex-direction: column;
+      background: var(--surface); border-radius: var(--radius);
+      border: 1px solid var(--border); overflow: hidden;
+      position: relative;
+    }
+    .view-panel:first-child { margin-bottom: 12px; }
+
+    .view-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 16px; background: rgba(255,255,255,.02);
+      border-bottom: 1px solid var(--border);
+      font-size: .78rem; font-weight: 600; color: var(--text-dim);
+      letter-spacing: .04em;
+    }
+
+    .canvas-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      position: relative; min-height: 0;
+    }
+
+    canvas { display: block; }
+
+    /* cursor readout */
+    .cursor-readout {
+      position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,.75); color: #ccc; font-size: .75rem;
+      padding: 4px 12px; border-radius: 20px; pointer-events: none;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+      opacity: 0; transition: opacity .15s;
+    }
+    .info-card .row.mt { margin-top: 4px; }
+    .view-header .badge { font-weight: 400; font-size: .7rem; }
+    .cursor-readout.visible { opacity: 1; }
+
+    /* responsive */
+    @media (max-width: 860px) {
+      .app { flex-direction: column; }
+      .sidebar { width: 100%; min-width: 0; flex-shrink: 0; padding: 16px; gap: 16px; }
+      .main-content { padding: 8px; }
+      .sidebar-header h1 { font-size: 1rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ═══ LEFT SIDEBAR ═══ -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>牛顿环 · 薄膜干涉</h1>
+      <div class="subtitle">Newton's Rings — Thin-Film Interference</div>
+    </div>
+
+    <!-- Wavelength -->
+    <div class="control-group">
+      <label for="slider-lambda">
+        <span><span class="color-dot" id="color-dot"></span>真空中波长 λ</span>
+        <span class="val" id="val-lambda">589 nm</span>
+      </label>
+      <input type="range" id="slider-lambda" min="380" max="780" value="589" step="1" title="真空中波长">
+      <div class="number-row">
+        <input type="number" id="num-lambda" value="589" min="380" max="780" step="1" title="真空中波长数值" aria-label="真空中波长数值">
+        <span class="unit">nm（纳米）</span>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Radius of curvature -->
+    <div class="control-group">
+      <label for="slider-radius">
+        <span>曲率半径 R</span>
+        <span class="val" id="val-radius">1.00 m</span>
+      </label>
+      <input type="range" id="slider-radius" min="0.2" max="8" value="1" step="0.01" title="曲率半径">
+      <div class="number-row">
+        <input type="number" id="num-radius" value="1" min="0.2" max="8" step="0.01" title="曲率半径数值" aria-label="曲率半径数值">
+        <span class="unit">m（米）</span>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Info card -->
+    <div class="info-card" id="info-card">
+      <div class="row"><span>第 1 暗环半径</span><span class="hl" id="info-r1">0.77 mm</span></div>
+      <div class="row"><span>第 5 暗环半径</span><span class="hl" id="info-r5">1.72 mm</span></div>
+      <div class="row"><span>第 10 暗环半径</span><span class="hl" id="info-r10">2.43 mm</span></div>
+      <div class="row mt"><span>视场边缘气隙厚度</span><span class="hl" id="info-gap">5.5 μm</span></div>
+    </div>
+
+    <div class="hint">🖱 拖拽滑块调整参数<br>鼠标悬停牛顿环查看数据</div>
+  </aside>
+
+  <!-- ═══ RIGHT: TWO VIEWS ═══ -->
+  <main class="main-content">
+    <!-- Top: Newton's rings -->
+    <div class="view-panel" id="panel-newton">
+      <div class="view-header">
+        <span>🔬 牛顿环 — 干涉图样（俯视图）</span>
+        <span class="badge">暗心 · 等厚干涉</span>
+      </div>
+      <div class="canvas-wrap" id="wrap-newton">
+        <canvas id="canvas-newton"></canvas>
+        <div class="cursor-readout" id="cursor-readout"></div>
+      </div>
+    </div>
+
+    <!-- Bottom: Side view -->
+    <div class="view-panel" id="panel-side">
+      <div class="view-header">
+        <span>💡 实验光路 — 平凸透镜与光线示意图</span>
+        <span class="badge">垂直方向大幅放大</span>
+      </div>
+      <div class="canvas-wrap" id="wrap-side">
+        <canvas id="canvas-side"></canvas>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  PHYSICS
+// ═══════════════════════════════════════
+
+// ── Target state (user sets these) ──
+const target = {
+  lambda: 589e-9,
+  R: 1.0,
+};
+
+// ── Current animated state (lerps toward target) ──
+const current = {
+  lambda: 589e-9,
+  R: 1.0,
+};
+
+// Air gap thickness at distance r from center
+function gapThickness(r, R) {
+  if (r < 1e-12) return 0;
+  const R2 = R * R;
+  const r2 = r * r;
+  if (r2 > R2 * 0.99) return R;
+  return R - Math.sqrt(Math.max(0, R2 - r2));
+}
+
+// Intensity: I(r) = sin²(2π·t(r) / λ)
+function intensity(r, lambda, R) {
+  if (r < 1e-12) return 0;
+  const t = gapThickness(r, R);
+  const phase = 2 * Math.PI * t / lambda;
+  const sinVal = Math.sin(phase);
+  return sinVal * sinVal;
+}
+
+// Radius of m-th dark ring
+function darkRingRadius(m, lambda, R) {
+  return Math.sqrt(m * lambda * R);
+}
+
+// ── Wavelength → sRGB ──
+function wavelengthToRGB(lambdaNm) {
+  let r, g, b;
+  const w = lambdaNm;
+  if (w >= 380 && w < 440) {
+    r = -(w - 440) / (440 - 380); g = 0; b = 1;
+  } else if (w >= 440 && w < 490) {
+    r = 0; g = (w - 440) / (490 - 440); b = 1;
+  } else if (w >= 490 && w < 510) {
+    r = 0; g = 1; b = -(w - 510) / (510 - 490);
+  } else if (w >= 510 && w < 580) {
+    r = (w - 510) / (580 - 510); g = 1; b = 0;
+  } else if (w >= 580 && w < 645) {
+    r = 1; g = -(w - 645) / (645 - 580); b = 0;
+  } else if (w >= 645 && w <= 780) {
+    r = 1; g = 0; b = 0;
+  } else if (w < 380) {
+    r = 0.5; g = 0; b = 0.7;
+  } else {
+    r = 0.7; g = 0; b = 0;
+  }
+
+  let factor;
+  if (w >= 380 && w < 420) factor = 0.3 + 0.7 * (w - 380) / (420 - 380);
+  else if (w >= 420 && w <= 700) factor = 1;
+  else if (w > 700 && w <= 780) factor = 0.3 + 0.7 * (780 - w) / (780 - 700);
+  else factor = 0.3;
+
+  r = Math.round(255 * Math.pow(r * factor, 0.8));
+  g = Math.round(255 * Math.pow(g * factor, 0.8));
+  b = Math.round(255 * Math.pow(b * factor, 0.8));
+  return { r, g, b };
+}
+
+// ═══════════════════════════════════════
+//  SMOOTH INTERPOLATION
+// ═══════════════════════════════════════
+
+// Lerp speed — higher = snappier, lower = smoother
+const LERP_SPEED = 0.18; // settles in ~0.4s at 60fps
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function needsAnimating() {
+  const eps = 0.05e-9; // 0.05nm tolerance for lambda
+  const epsR = 0.0005; // 0.5mm tolerance for R
+  return Math.abs(current.lambda - target.lambda) > eps ||
+         Math.abs(current.R - target.R) > epsR;
+}
+
+function stepAnimation() {
+  current.lambda = lerp(current.lambda, target.lambda, LERP_SPEED);
+  current.R = lerp(current.R, target.R, LERP_SPEED);
+}
+
+// ═══════════════════════════════════════
+//  CANVAS RENDERERS
+// ═══════════════════════════════════════
+
+// ── Newton's Rings (top view) ──
+function renderNewtonRings() {
+  const canvas = document.getElementById('canvas-newton');
+  const wrap = document.getElementById('wrap-newton');
+  const dpr = window.devicePixelRatio || 1;
+
+  const rect = wrap.getBoundingClientRect();
+  const cssSize = Math.min(rect.width - 16, rect.height - 16, 560);
+  canvas.style.width = cssSize + 'px';
+  canvas.style.height = cssSize + 'px';
+  const size = Math.floor(cssSize * dpr);
+  if (canvas.width !== size || canvas.height !== size) {
+    canvas.width = size;
+    canvas.height = size;
+  }
+
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.createImageData(size, size);
+  const data = imageData.data;
+  const cx = size / 2, cy = size / 2;
+
+  const lambda = current.lambda;
+  const R = current.R;
+
+  // Fixed physical FOV — rings visibly expand/contract within the same view
+  const physHalf = 3.5e-3; // 3.5mm half-width (fixed)
+  const pxPerM = (size / 2) / physHalf;
+
+  canvas._physHalf = physHalf;
+  canvas._pxPerM = pxPerM;
+
+  const rgb = wavelengthToRGB(current.lambda * 1e9);
+
+  for (let py = 0; py < size; py++) {
+    const dy = (py - cy) / pxPerM;
+    for (let px = 0; px < size; px++) {
+      const dx = (px - cx) / pxPerM;
+      const rPhys = Math.sqrt(dx * dx + dy * dy);
+
+      const vignette = rPhys > physHalf ? 0 : 1 - Math.pow(rPhys / physHalf, 4) * 0.3;
+      const I = intensity(rPhys, lambda, R);
+      const brightness = I * vignette;
+      const amb = 0.04;
+      const brt = amb + (1 - amb) * brightness;
+
+      const idx = (py * size + px) * 4;
+      data[idx]     = Math.round(rgb.r * brt);
+      data[idx + 1] = Math.round(rgb.g * brt);
+      data[idx + 2] = Math.round(rgb.b * brt);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  drawScaleBar(ctx, size);
+  drawRingMarkers(ctx, size, cx, cy, pxPerM, lambda, R);
+}
+
+function drawScaleBar(ctx, size) {
+  // Fixed 0.5 mm bar — always the same physical length
+  const barMm = 0.5;
+  const physHalf = 3.5e-3;
+  const barPx = (barMm / 1000) * (size / 2) / physHalf;
+
+  const x0 = size - 55, y0 = size - 25;
+  ctx.strokeStyle = 'rgba(255,255,255,.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x0 + barPx, y0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x0, y0 - 6); ctx.lineTo(x0, y0 + 6);
+  ctx.moveTo(x0 + barPx, y0 - 6); ctx.lineTo(x0 + barPx, y0 + 6);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  ctx.font = `${Math.round(11 * (window.devicePixelRatio||1))}px "Segoe UI","PingFang SC",sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('0.5 mm', x0 + barPx / 2, y0 - 10);
+}
+
+function drawRingMarkers(ctx, size, cx, cy, pxPerM, lambda, R) {
+  const fs = Math.round(10 * (window.devicePixelRatio || 1));
+  ctx.font = `${fs}px "Segoe UI","PingFang SC",sans-serif`;
+  ctx.textAlign = 'left';
+
+  for (let m = 1; m <= 15; m++) {
+    const rPx = darkRingRadius(m, lambda, R) * pxPerM;
+    if (rPx < 15 || rPx > size / 2 - 10) continue;
+    const tx = cx + rPx;
+    const ty = cy;
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 3, 0, Math.PI * 2);
+    ctx.fill();
+    if (m % 5 === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.fillText('m=' + m, tx + 6, ty + 4);
+    }
+  }
+}
+
+// ── Side View (lens + rays) ──
+function renderSideView() {
+  const canvas = document.getElementById('canvas-side');
+  const wrap = document.getElementById('wrap-side');
+  const dpr = window.devicePixelRatio || 1;
+
+  const rect = wrap.getBoundingClientRect();
+  const cssW = rect.width - 16;
+  const cssH = Math.min(rect.height - 16, 420);
+  canvas.style.width = cssW + 'px';
+  canvas.style.height = cssH + 'px';
+  const W = Math.floor(cssW * dpr);
+  const H = Math.floor(cssH * dpr);
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  const w = cssW, h = cssH;
+  const cx = w / 2;
+
+  const glassTop = h * 0.62;
+  const glassH = h * 0.16;
+  const lensCenterThick = h * 0.13;
+  const lensHalfW = w * 0.38;
+
+  const lambda = current.lambda;
+  const R = current.R;
+
+  // Physical half-width shown (meters)
+  const physHalfW = 3e-3; // 3mm
+
+  // Fixed vertical scale — NOT recomputed per frame.
+  // At R=1m reference, gap at 3mm ≈ 4.5μm → shown as ~30px.
+  // Smaller R → larger gap → more curved lens; larger R → smaller gap → flatter lens.
+  const REFERENCE_R = 1.0;
+  const gapAtRefEdge = gapThickness(physHalfW, REFERENCE_R);
+  const desiredGapPx = h * 0.08;
+  const vScale = desiredGapPx / Math.max(gapAtRefEdge, 1e-9);
+
+  // Max visual gap pixel value to keep things on-screen for very small R
+  const maxVisualGap = h * 0.22;
+
+  function lensYAt(cxPos) {
+    const frac = (cxPos - cx) / lensHalfW;
+    if (Math.abs(frac) > 1) return glassTop - lensCenterThick;
+    const xPhys = Math.abs(frac) * physHalfW;
+    const gap = gapThickness(Math.min(xPhys, physHalfW), R);
+    const visualGap = Math.min(gap * vScale, maxVisualGap);
+    return glassTop - visualGap - 0.5;
+  }
+
+  // ── Glass plate ──
+  const glassGrad = ctx.createLinearGradient(0, glassTop, 0, glassTop + glassH);
+  glassGrad.addColorStop(0, '#3a4068');
+  glassGrad.addColorStop(0.3, '#2a3058');
+  glassGrad.addColorStop(1, '#1a2040');
+  ctx.fillStyle = glassGrad;
+  ctx.beginPath();
+  ctx.roundRect(cx - lensHalfW - 40, glassTop, lensHalfW * 2 + 80, glassH, 4);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.15)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.4)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx - lensHalfW - 40, glassTop);
+  ctx.lineTo(cx + lensHalfW + 40, glassTop);
+  ctx.stroke();
+
+  // ── Lens ──
+  const lensTop = glassTop - lensCenterThick;
+  const steps = 80;
+  ctx.fillStyle = 'rgba(120,160,220,.12)';
+  ctx.beginPath();
+  ctx.moveTo(cx - lensHalfW, lensTop);
+  for (let i = 0; i <= steps; i++) {
+    const x = cx - lensHalfW + (2 * lensHalfW * i) / steps;
+    ctx.lineTo(x, lensYAt(x));
+  }
+  ctx.lineTo(cx + lensHalfW, lensTop);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(180,200,240,.5)';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.25)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - lensHalfW, lensTop);
+  ctx.lineTo(cx + lensHalfW, lensTop);
+  ctx.stroke();
+
+  // ── Air gap ──
+  ctx.fillStyle = 'rgba(255,200,100,.08)';
+  ctx.beginPath();
+  ctx.moveTo(cx - lensHalfW, glassTop);
+  for (let i = 0; i <= steps; i++) {
+    const x = cx - lensHalfW + (2 * lensHalfW * i) / steps;
+    ctx.lineTo(x, lensYAt(x) + 0.5);
+  }
+  ctx.lineTo(cx + lensHalfW, glassTop);
+  ctx.closePath();
+  ctx.fill();
+
+  // ── Rays ──
+  const rayPositions = [-0.85, -0.55, -0.2, 0, 0.2, 0.55, 0.85];
+  const rgb = wavelengthToRGB(lambda * 1e9);
+  const rayColor = `rgb(${rgb.r},${rgb.g},${rgb.b})`;
+
+  rayPositions.forEach(frac => {
+    const rx = cx + frac * lensHalfW;
+    const rTop = lensTop - h * 0.06;
+    const lensBotY = lensYAt(rx);
+
+    // Incident ray
+    ctx.strokeStyle = rayColor;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(rx, h * 0.04);
+    ctx.lineTo(rx, rTop);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawArrow(ctx, rx, h * 0.04 + 8, rx, h * 0.04, rayColor, 5);
+
+    // Through lens
+    ctx.strokeStyle = rayColor;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 5]);
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(rx, rTop);
+    ctx.lineTo(rx, lensBotY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+
+    // Reflected A
+    const reflAX = rx - 8;
+    ctx.strokeStyle = 'rgba(255,200,120,.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rx, lensBotY);
+    ctx.lineTo(reflAX, lensBotY - 22);
+    ctx.stroke();
+    drawArrow(ctx, reflAX, lensBotY - 22, reflAX, lensBotY - 28, 'rgba(255,200,120,.8)', 4);
+    ctx.fillStyle = 'rgba(255,200,120,.9)';
+    ctx.font = 'bold 10px "Segoe UI","PingFang SC",sans-serif';
+    ctx.fillText('A', reflAX - 14, lensBotY - 14);
+
+    // Through air gap
+    ctx.strokeStyle = rayColor;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(rx, lensBotY);
+    ctx.lineTo(rx, glassTop);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Reflected B
+    const reflBX = rx + 8;
+    ctx.strokeStyle = 'rgba(255,150,100,.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rx, glassTop);
+    ctx.lineTo(reflBX, glassTop - 20);
+    ctx.stroke();
+    drawArrow(ctx, reflBX, glassTop - 20, reflBX, glassTop - 26, 'rgba(255,150,100,.8)', 4);
+    ctx.fillStyle = 'rgba(255,150,100,.9)';
+    ctx.fillText('B', reflBX + 4, glassTop - 12);
+
+    // π indicator
+    ctx.fillStyle = 'rgba(255,120,80,.8)';
+    ctx.font = '9px "Segoe UI","PingFang SC",sans-serif';
+    if (frac === -0.55 || frac === 0.55) {
+      ctx.fillText('π', rx + 3, glassTop - 3);
+    }
+  });
+
+  // ── Annotations ──
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  ctx.font = 'bold 11px "Segoe UI","PingFang SC",sans-serif';
+
+  const labelGapX = cx + lensHalfW * 0.55;
+  const labelGapY = (glassTop + lensYAt(labelGapX)) / 2;
+  ctx.fillText('空气薄膜', cx + lensHalfW * 0.4, labelGapY);
+  ctx.fillText('(air film)', cx + lensHalfW * 0.4, labelGapY + 13);
+  ctx.strokeStyle = 'rgba(255,255,255,.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx + lensHalfW * 0.35, lensYAt(cx + lensHalfW * 0.55));
+  ctx.lineTo(cx + lensHalfW * 0.35, glassTop);
+  ctx.moveTo(cx + lensHalfW * 0.35 - 4, lensYAt(cx + lensHalfW * 0.55));
+  ctx.lineTo(cx + lensHalfW * 0.35 + 4, lensYAt(cx + lensHalfW * 0.55));
+  ctx.moveTo(cx + lensHalfW * 0.35 - 4, glassTop);
+  ctx.lineTo(cx + lensHalfW * 0.35 + 4, glassTop);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(180,200,240,.8)';
+  ctx.fillText('平凸透镜', cx, lensTop - 16);
+  ctx.fillText('(plano-convex lens)', cx, lensTop - 3);
+
+  ctx.fillStyle = 'rgba(150,160,200,.7)';
+  ctx.fillText('平面玻璃', cx, glassTop + glassH + 14);
+  ctx.fillText('(optical flat)', cx, glassTop + glassH + 27);
+
+  ctx.fillStyle = 'rgba(255,255,200,.7)';
+  ctx.fillText('入射光', w * 0.82, h * 0.06);
+  ctx.fillText('λ = ' + (lambda * 1e9).toFixed(0) + ' nm', w * 0.82, h * 0.06 + 14);
+
+  ctx.fillStyle = 'rgba(255,150,100,.7)';
+  ctx.font = '9px "Segoe UI","PingFang SC",sans-serif';
+  const noteX = cx - lensHalfW * 0.7;
+  const noteY = glassTop - 10;
+  ctx.fillText('⤷ 反射光 B 有 π 相位突变', noteX, noteY);
+  ctx.fillText('（光疏→光密介质界面）', noteX, noteY + 12);
+
+  // Dynamic R label on the lens
+  ctx.fillStyle = 'rgba(180,200,240,.9)';
+  ctx.font = 'italic 10px "Segoe UI","PingFang SC",sans-serif';
+  ctx.fillText(`R = ${R.toFixed(2)} m`, cx + lensHalfW * 0.3, lensTop - 28);
+
+  // Air gap thickness at edge
+  const gapEdge = gapThickness(physHalfW, R);
+  ctx.fillStyle = 'rgba(255,200,100,.8)';
+  ctx.font = '9px "Segoe UI","PingFang SC",sans-serif';
+  ctx.fillText(`边缘气隙 ≈ ${(gapEdge*1e6).toFixed(2)} μm`, cx + lensHalfW * 0.3, lensTop - 14);
+
+  ctx.restore();
+}
+
+function drawArrow(ctx, x1, y1, x2, y2, color, size) {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const ax = x2 - Math.cos(angle - 0.6) * size;
+  const ay = y2 - Math.sin(angle - 0.6) * size;
+  const bx = x2 - Math.cos(angle + 0.6) * size;
+  const by = y2 - Math.sin(angle + 0.6) * size;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(ax, ay);
+  ctx.lineTo(bx, by);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// ═══════════════════════════════════════
+//  ANIMATION LOOP
+// ═══════════════════════════════════════
+
+let animFrameId = null;
+let lastRenderTime = 0;
+const MIN_FRAME_MS = 1000 / 60; // cap at 60fps
+
+function animationLoop(timestamp) {
+  animFrameId = null;
+
+  // Throttle to max 60fps
+  if (timestamp - lastRenderTime < MIN_FRAME_MS) {
+    animFrameId = requestAnimationFrame(animationLoop);
+    return;
+  }
+  lastRenderTime = timestamp;
+
+  // Smooth-step toward target
+  stepAnimation();
+
+  // Always render both views during transition
+  renderNewtonRings();
+  renderSideView();
+
+  // Continue looping if still animating, otherwise stop to save CPU
+  if (needsAnimating()) {
+    animFrameId = requestAnimationFrame(animationLoop);
+  } else {
+    // Snap exactly to target
+    current.lambda = target.lambda;
+    current.R = target.R;
+    renderNewtonRings();
+    renderSideView();
+    animFrameId = null;
+  }
+}
+
+function startAnimating() {
+  if (animFrameId !== null) return; // already running
+  // Jump-start: reset timestamp so first frame renders immediately
+  lastRenderTime = 0;
+  animFrameId = requestAnimationFrame(animationLoop);
+}
+
+// ═══════════════════════════════════════
+//  UI BINDINGS
+// ═══════════════════════════════════════
+
+const sliderLambda = document.getElementById('slider-lambda');
+const numLambda = document.getElementById('num-lambda');
+const valLambda = document.getElementById('val-lambda');
+const colorDot = document.getElementById('color-dot');
+
+const sliderRadius = document.getElementById('slider-radius');
+const numRadius = document.getElementById('num-radius');
+const valRadius = document.getElementById('val-radius');
+
+function updateLambdaFrom(valNm) {
+  target.lambda = valNm * 1e-9;
+  sliderLambda.value = valNm;
+  numLambda.value = valNm;
+  valLambda.textContent = valNm + ' nm';
+  const rgb = wavelengthToRGB(valNm);
+  colorDot.style.backgroundColor = `rgb(${rgb.r},${rgb.g},${rgb.b})`;
+  colorDot.style.boxShadow = `0 0 12px rgba(${rgb.r},${rgb.g},${rgb.b},.7)`;
+  updateInfoCard();
+  startAnimating();
+}
+
+function updateRadiusFrom(valM) {
+  target.R = valM;
+  sliderRadius.value = valM;
+  numRadius.value = valM;
+  valRadius.textContent = valM.toFixed(2) + ' m';
+  updateInfoCard();
+  startAnimating();
+}
+
+function updateInfoCard() {
+  // Use target values for the info card (instant readout)
+  const lambda = target.lambda;
+  const R = target.R;
+  const r1 = darkRingRadius(1, lambda, R);
+  const r5 = darkRingRadius(5, lambda, R);
+  const r10 = darkRingRadius(10, lambda, R);
+  const gapEdge = gapThickness(2.5e-3, R);
+
+  document.getElementById('info-r1').textContent = (r1 * 1000).toFixed(2) + ' mm';
+  document.getElementById('info-r5').textContent = (r5 * 1000).toFixed(2) + ' mm';
+  document.getElementById('info-r10').textContent = (r10 * 1000).toFixed(2) + ' mm';
+  document.getElementById('info-gap').textContent = (gapEdge * 1e6).toFixed(2) + ' μm';
+}
+
+sliderLambda.addEventListener('input', () => updateLambdaFrom(+sliderLambda.value));
+numLambda.addEventListener('input', () => {
+  const v = Math.min(780, Math.max(380, +numLambda.value || 589));
+  updateLambdaFrom(v);
+});
+
+sliderRadius.addEventListener('input', () => updateRadiusFrom(+sliderRadius.value));
+numRadius.addEventListener('input', () => {
+  const v = Math.min(8, Math.max(0.2, +numRadius.value || 1));
+  updateRadiusFrom(v);
+});
+
+// ── Cursor readout on Newton's rings ──
+const canvasNewton = document.getElementById('canvas-newton');
+const cursorReadout = document.getElementById('cursor-readout');
+
+canvasNewton.addEventListener('mousemove', (e) => {
+  const rect = canvasNewton.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const px = (e.clientX - rect.left) * dpr;
+  const py = (e.clientY - rect.top) * dpr;
+  const cx = canvasNewton.width / 2;
+  const cy = canvasNewton.height / 2;
+  const physHalf = 3.5e-3; // fixed FOV
+  const pxPerM = canvasNewton._pxPerM || (canvasNewton.width / 2 / physHalf);
+
+  const dx = (px - cx) / pxPerM;
+  const dy = (py - cy) / pxPerM;
+  const rPhys = Math.sqrt(dx * dx + dy * dy);
+  const tGap = gapThickness(rPhys, current.R);
+  const I = intensity(rPhys, current.lambda, current.R);
+  const mApprox = rPhys > 1e-9 ? (rPhys * rPhys) / (current.lambda * current.R) : 0;
+
+  cursorReadout.innerHTML =
+    `r = ${(rPhys*1000).toFixed(3)} mm &nbsp;|&nbsp; t = ${(tGap*1e6).toFixed(3)} μm &nbsp;|&nbsp; m ≈ ${mApprox.toFixed(1)} &nbsp;|&nbsp; I = ${(I*100).toFixed(0)}%`;
+  cursorReadout.classList.add('visible');
+});
+canvasNewton.addEventListener('mouseleave', () => {
+  cursorReadout.classList.remove('visible');
+});
+
+// ── Resize handling ──
+let resizeTimeout;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => startAnimating(), 150);
+});
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+updateLambdaFrom(589);
+updateRadiusFrom(1.0);
+</script>
+</body>
+</html>
